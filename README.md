@@ -1,6 +1,6 @@
 # Cloud Deploy
 
-A small platform-as-a-service: paste a public GitHub repository URL, and the platform clones it, uses its compose file or finds its Dockerfile, builds it, runs it and gives you a URL. Deploying a ready-made Docker image is also possible.
+A small platform-as-a-service: paste a public GitHub repository URL, and the platform clones it, uses its compose file or finds its Dockerfile, builds it, runs it and gives you a URL. Deploying a ready-made Docker image is also possibl
 
 
 **Status:** Phases 1-3 are implemented, locally: deploy from a GitHub repository (Dockerfile or compose file) or a Docker image, then redeploy, roll back, stop, start, edit settings and read the app's logs. Idle apps stop automatically.
