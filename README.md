@@ -159,7 +159,7 @@ aws ec2 describe-instances --instance-ids "$ID" \
 
 Remove everything, including user apps (they run on the instance). This costs
 nothing afterwards, but the data is gone; recreating gives a new Elastic IP, so
-update the DNS record:
+update the DNS records:
 
 ```bash
 aws cloudformation delete-stack --stack-name cloud-platform
