@@ -179,8 +179,15 @@ test("env_file, build args and commands", () => {
   assert.deepEqual(app.entrypoint, ["/bin/sh", "-c"]);
   refused(
     `services:\n  app:\n    image: a\n    env_file: missing.env`,
-    /missing.env does not exist/,
+    /missing.env is not in the repository. Paste or upload it/,
   );
+  // A .env kept out of git: the project's variables stand in for it.
+  const fromProject = parse(
+    `services:\n  app:\n    image: a\n    env_file: .env\n    environment:\n      MODE: prod`,
+    {},
+    { DB_URL: "postgres://x", MODE: "dev" },
+  );
+  assert.deepEqual(fromProject.services[0]!.env, { DB_URL: "postgres://x", MODE: "prod" });
 });
 
 test("small helpers", () => {

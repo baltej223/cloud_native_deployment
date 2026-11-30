@@ -441,3 +441,59 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export interface ApiErrorResponse {
   error: { code: ApiErrorCode; message: string };
 }
+
+// ---------------------------------------------------------------------------
+// Environment files
+// ---------------------------------------------------------------------------
+
+/** Variables from a .env file: KEY=VALUE lines, optional `export`, quotes and comments. */
+export function parseDotEnv(content: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/.exec(line);
+    if (!match) continue;
+    let value = match[2]!;
+    const quoted = /^(["'])(.*)\1$/.exec(value);
+    if (quoted) value = quoted[2]!;
+    else value = value.replace(/\s+#.*$/, "");
+    result[match[1]!] = value;
+  }
+  return result;
+}
+
+/** A variable the repository expects, from its example .env file or compose file. */
+export interface EnvHint {
+  name: string;
+  /** False when the compose file gives a default (${VAR:-default}). */
+  required: boolean;
+  /** Value from the example file or the compose default; a hint, not a secret. */
+  example: string | null;
+  /** Where it was found, e.g. ".env.example" or "docker-compose.yml". */
+  source: string;
+}
+
+export interface EnvHintsResponse {
+  variables: EnvHint[];
+  /** env_file entries of the compose file that are not in the repository. */
+  missingEnvFiles: string[];
+}
+
+/**
+ * ${VAR} references in a compose file. ${VAR:-x} and ${VAR-x} have a default;
+ * $$ escapes are skipped.
+ */
+export function composeVariableRefs(text: string): Array<{ name: string; default: string | null }> {
+  const found = new Map<string, string | null>();
+  const pattern =
+    /\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?+])([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+  for (const match of text.matchAll(pattern)) {
+    if (match[0] === "$$") continue;
+    const name = match[1] ?? match[4]!;
+    const operator = match[2] ?? "";
+    const value = operator.endsWith("-") ? (match[3] ?? "") : null;
+    if (!found.has(name) || found.get(name) === null) found.set(name, value);
+  }
+  return [...found].map(([name, value]) => ({ name, default: value }));
+}

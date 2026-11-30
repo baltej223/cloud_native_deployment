@@ -473,3 +473,34 @@ label.inline {
   margin: 6px 0 0;
   word-break: break-all;
 }
+.env-editor {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.env-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.env-hints {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.env-hints p {
+  margin: 0 0 6px;
+}
+.env-hints ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  word-break: break-word;
+}
+.env-hints li.missing code {
+  color: var(--red);
+}
+.env-hints li.present code {
+  color: var(--green);
+}

@@ -1,4 +1,8 @@
-import { IMAGE_REFERENCE_PATTERN, normalizeImageReference } from "@cloud-platform/contracts";
+import {
+  IMAGE_REFERENCE_PATTERN,
+  normalizeImageReference,
+  parseDotEnv,
+} from "@cloud-platform/contracts";
 import { posix } from "node:path";
 import { parse } from "yaml";
 import type { HealthcheckSpec } from "@cloud-platform/contracts";
@@ -150,22 +154,8 @@ const isActive = (value: unknown) =>
   !(Array.isArray(value) && value.length === 0) &&
   !(isMapping(value) && Object.keys(value).length === 0);
 
-/** Variables from a .env file: KEY=VALUE lines, optional quotes and `export`. */
-export function parseEnvFile(content: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const raw of content.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/.exec(line);
-    if (!match) continue;
-    let value = match[2]!;
-    const quoted = /^(["'])(.*)\1$/.exec(value);
-    if (quoted) value = quoted[2]!;
-    else value = value.replace(/\s+#.*$/, "");
-    result[match[1]!] = value;
-  }
-  return result;
-}
+/** Variables from a .env file (shared with the dashboard). */
+export const parseEnvFile = parseDotEnv;
 
 /**
  * Replace ${VAR}, ${VAR:-default}, ${VAR-default}, ${VAR:?error}, ${VAR:+alt}
@@ -499,7 +489,16 @@ function parseService(
     if (!repoPath) throw new DeployError(`${where}: env_file ${path} is outside the repository.`);
     const content = options.readFile(repoPath);
     if (content === null) {
-      if (required) throw new DeployError(`${where}: env_file ${path} does not exist.`);
+      // Usually a .env kept out of git: the project's variables stand in for it.
+      if (Object.keys(options.env).length > 0) {
+        Object.assign(env, options.env);
+        continue;
+      }
+      if (required) {
+        throw new DeployError(
+          `${where}: env_file ${path} is not in the repository. Paste or upload it under Environment variables in the project settings, then deploy again.`,
+        );
+      }
       continue;
     }
     Object.assign(env, parseEnvFile(content));
@@ -677,4 +676,40 @@ export function choosePublicService(
   throw new DeployError(
     `Several services in ${file} publish ports: ${publishing.map((service) => service.name).join(", ")}. Choose the one that gets the URL with the Compose service setting and deploy again.`,
   );
+}
+
+/** The env_file paths a compose file's services use (relative to the compose file). */
+export function composeEnvFiles(text: string): string[] {
+  let document: unknown;
+  try {
+    document = parse(text);
+  } catch {
+    return [];
+  }
+  const services = isMapping(document) && isMapping(document.services) ? document.services : {};
+  const files = new Set<string>();
+  for (const service of Object.values(services)) {
+    if (!isMapping(service) || service.env_file == null) continue;
+    const entries = Array.isArray(service.env_file) ? service.env_file : [service.env_file];
+    for (const entry of entries) files.add(String(isMapping(entry) ? entry.path : entry));
+  }
+  return [...files];
+}
+
+/** The build folders of a compose file's services (`build:` or `build.context`). */
+export function composeBuildContexts(text: string): string[] {
+  let document: unknown;
+  try {
+    document = parse(text);
+  } catch {
+    return [];
+  }
+  const services = isMapping(document) && isMapping(document.services) ? document.services : {};
+  const folders = new Set<string>();
+  for (const service of Object.values(services)) {
+    if (!isMapping(service) || service.build == null) continue;
+    const context = isMapping(service.build) ? (service.build.context ?? ".") : service.build;
+    folders.add(String(context));
+  }
+  return [...folders];
 }

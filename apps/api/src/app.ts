@@ -6,6 +6,7 @@ import express, { type ErrorRequestHandler, type RequestHandler } from "express"
 import { type AuthOptions, createAuth } from "./auth.js";
 import { HttpError } from "./errors.js";
 import { createRoutes } from "./routes.js";
+import { envHints, type FetchText } from "./env-hints.js";
 import type { ProjectRepository } from "@cloud-platform/platform";
 import type { ProjectsService } from "./projects-service.js";
 
@@ -19,6 +20,8 @@ export interface AppDependencies {
   auth?: AuthOptions;
   /** Host-name routing for the reverse proxy, when apps get subdomains. */
   routing?: { repository: ProjectRepository; domain: string };
+  /** Reads repository files for /env-hints (GitHub by default; replaced in tests). */
+  fetchText?: FetchText;
 }
 
 const READINESS_TIMEOUT_MS = 2_000;
@@ -37,6 +40,7 @@ export function createApp({
   readinessChecks,
   auth = { password: "", secureCookie: false },
   routing,
+  fetchText,
 }: AppDependencies) {
   const app = express();
   app.disable("x-powered-by");
@@ -91,6 +95,11 @@ export function createApp({
     const checks = Object.fromEntries(entries);
     const ready = entries.every(([, state]) => state === "ok");
     response.status(ready ? 200 : 503).json({ status: ready ? "ready" : "not_ready", checks });
+  });
+
+  app.get("/env-hints", async (request, response) => {
+    const branch = typeof request.query.branch === "string" ? request.query.branch : null;
+    response.json(await envHints(String(request.query.repoUrl ?? ""), branch, fetchText));
   });
 
   app.post("/projects", async (request, response) => {

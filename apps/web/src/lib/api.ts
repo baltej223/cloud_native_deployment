@@ -1,6 +1,7 @@
 import type {
   ApiErrorResponse,
   BuildLogResponse,
+  EnvHintsResponse,
   CreateProjectRequest,
   CreateProjectResponse,
   DeploymentView,
@@ -120,6 +121,13 @@ export const login = (password: string) =>
 
 export const logout = () =>
   call<Session>("/auth/logout", { method: "POST" }, "Could not sign out.");
+
+export const getEnvHints = (repoUrl: string, branch: string | null) =>
+  call<EnvHintsResponse>(
+    `/env-hints?repoUrl=${encodeURIComponent(repoUrl)}${branch ? `&branch=${encodeURIComponent(branch)}` : ""}`,
+    {},
+    "Could not read the repository.",
+  );
 
 export const listDeployments = async (projectId: string) =>
   (

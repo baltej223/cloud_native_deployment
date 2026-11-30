@@ -1,21 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { ProjectView, UpdateProjectRequest } from "@cloud-platform/contracts";
+import {
+  parseDotEnv,
+  type ProjectView,
+  type UpdateProjectRequest,
+} from "@cloud-platform/contracts";
+import { EnvEditor, envToText, useEnvHints } from "../../env-editor";
 import { updateProject } from "@/lib/api";
-
-/** "KEY=value" lines to an object; blank lines and # comments are skipped. */
-function parseEnv(text: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const equals = line.indexOf("=");
-    if (equals <= 0) throw new Error(`"${line}" is not KEY=value.`);
-    env[line.slice(0, equals).trim()] = line.slice(equals + 1);
-  }
-  return env;
-}
 
 /** Edit a project's settings. They apply to the next deployment. */
 export function SettingsForm({
@@ -32,15 +24,12 @@ export function SettingsForm({
     project.containerPort === null ? "" : String(project.containerPort),
   );
   const [healthCheckPath, setHealthCheckPath] = useState(project.healthCheckPath);
-  const [env, setEnv] = useState(
-    Object.entries(project.env)
-      .map(([key, value]) => `${key}=${value}`)
-      .join("\n"),
-  );
+  const [env, setEnv] = useState(envToText(project.env));
   const [branch, setBranch] = useState(repo?.branch ?? "");
   const [dockerfilePath, setDockerfilePath] = useState(repo?.dockerfilePath ?? "");
   const [composeService, setComposeService] = useState(repo?.composeService ?? "");
   const [error, setError] = useState<string | null>(null);
+  const hints = useEnvHints(repo?.repoUrl ?? null, repo?.branch ?? null);
   const [saving, setSaving] = useState(false);
 
   async function save(redeploy: boolean) {
@@ -51,7 +40,7 @@ export function SettingsForm({
       changes = {
         containerPort: port ? Number(port) : null,
         healthCheckPath: healthCheckPath.trim() || "/",
-        env: parseEnv(env),
+        env: parseDotEnv(env),
         ...(repo
           ? {
               branch: branch.trim() || null,
@@ -129,10 +118,7 @@ export function SettingsForm({
           </>
         )}
       </div>
-      <label>
-        Environment variables <span className="hint">one KEY=value per line</span>
-        <textarea rows={5} value={env} onChange={(event) => setEnv(event.target.value)} />
-      </label>
+      <EnvEditor value={env} onChange={setEnv} hints={hints} />
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button type="button" disabled={saving} onClick={() => void save(true)}>

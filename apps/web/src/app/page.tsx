@@ -5,28 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   normalizeRepoUrl,
+  parseDotEnv,
   projectNameFromRepo,
   type CreateProjectRequest,
   type ProjectView,
 } from "@cloud-platform/contracts";
 import { apiBaseUrl, createProject, describeSource, isSettling, listProjects } from "@/lib/api";
+import { EnvEditor, useEnvHints } from "./env-editor";
 import { StatusPill } from "./status-pill";
 
 const FAST_POLL_MS = 2_000;
 const SLOW_POLL_MS = 10_000;
 
 /** Parse "KEY=value" lines; blank lines and # comments are ignored. */
-function parseEnv(text: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const equals = line.indexOf("=");
-    if (equals <= 0) throw new Error(`Environment line "${line}" must look like KEY=value.`);
-    env[line.slice(0, equals).trim()] = line.slice(equals + 1);
-  }
-  return env;
-}
 
 type Mode = "repo" | "image";
 
@@ -66,6 +57,7 @@ export default function Dashboard() {
   }, [refresh, settling]);
 
   const validRepo = normalizeRepoUrl(repoUrl);
+  const envHints = useEnvHints(mode === "repo" ? repoUrl.trim() : null, branch.trim() || null);
   const suggestedName = mode === "repo" && validRepo ? projectNameFromRepo(validRepo) : "";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -87,7 +79,7 @@ export default function Dashboard() {
             : { type: "image", image: image.trim() },
         ...(port.trim() ? { containerPort: Number(port) } : {}),
         healthCheckPath: healthPath.trim() || "/",
-        env: parseEnv(envText),
+        env: parseDotEnv(envText),
       };
       const { project } = await createProject(request);
       router.push(`/projects/${project.id}`);
@@ -229,20 +221,13 @@ export default function Dashboard() {
                 />
               </label>
             </div>
-            <label>
-              Environment variables <span className="hint">(one KEY=value per line)</span>
-              <textarea
-                rows={3}
-                value={envText}
-                onChange={(event) => setEnvText(event.target.value)}
-                placeholder={"GREETING=hello\nLOG_LEVEL=info"}
-              />
-            </label>
-            <p className="muted">
-              Environment values are visible in the dashboard; don&apos;t put secrets here. The app
-              also receives <code>PORT</code>.
-            </p>
           </details>
+
+          <EnvEditor
+            value={envText}
+            onChange={setEnvText}
+            hints={mode === "repo" ? envHints : null}
+          />
 
           <div className="form-footer">
             <span>
